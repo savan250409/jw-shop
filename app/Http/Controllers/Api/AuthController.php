@@ -44,31 +44,31 @@ class AuthController extends Controller
 
             'shopname' => 'required',
         ]);
-    
+
         if ($validator->fails()) {
             return response()->json([
                 'error' => $validator->errors()->first()
             ], 400);
         }
-    
+
         $imagePath = null;
         if ($request->hasFile('profile_image')) {
             $image = $request->file('profile_image');
-            
+
             $imageName = time() . '_' . uniqid() . '.' . $image->getClientOriginalExtension();
-            
+
             $directory = public_path('profile_images');
             if (!file_exists($directory)) {
-                mkdir($directory, 0777, true); 
+                mkdir($directory, 0777, true);
             }
-    
+
             $image->move($directory, $imageName);
-    
+
             $imagePath = 'profile_images/' . $imageName;
         }
         // return $request ;
         // die();
-            $user = User::create([
+        $user = User::create([
             'name' => $request->name,
             'email' => $request->email,
             'password' => Hash::make($request->password),
@@ -81,13 +81,13 @@ class AuthController extends Controller
 
             'profile_image' => $imagePath,
         ]);
-    
+
         $token = $user->createToken('MyApp')->plainTextToken;
-    
+
         $userData = $user->toArray();
         // $userData['profile_image'] = $imagePath ? asset('storage/' . $imagePath) : null;
-     $userData['profile_image'] = $imagePath ? asset($imagePath) : null;
-     if (isset($userData['shop_name'])) {
+        $userData['profile_image'] = $imagePath ? asset($imagePath) : null;
+        if (isset($userData['shop_name'])) {
             $userData['shopname'] = $userData['shop_name'];
             unset($userData['shop_name']);
         }
@@ -97,43 +97,47 @@ class AuthController extends Controller
             'token' => $token,
         ], 201);
     }
-    
 
-    
+
+
     public function login(Request $request)
     {
         $validator = Validator::make($request->all(), [
             'number' => 'required|string|exists:users,number',
             'password' => 'required|string|min:8',
         ]);
-    
+
         if ($validator->fails()) {
             $errors = $validator->errors()->all();
             return response()->json(['error' => $errors[0]], 400);
         }
-    
+
         $user = User::where('number', $request->number)->first();
-    
+
         if (!$user || !Hash::check($request->password, $user->password)) {
             return response()->json(['error' => 'Invalid number or password.'], 401);
         }
-        
-         if ($user->verified == 0) {
+
+        if ($user->verified == 0) {
             $user->verified = 1;
         } else {
             $user->verified += 1;
         }
         $user->save();
-        
+
         $token = $user->createToken('MyApp')->plainTextToken;
-    
+
         $userData = $user->toArray();
-    
+
         $userData['profile_image'] = $user->profile_image ? asset($user->profile_image) : null;
-    
+
         unset($userData['token']);
+
+        if (isset($userData['shop_name'])) {
+            $userData['shopname'] = $userData['shop_name'];
+        }
         unset($userData['shop_name']);
-        
+
         if (is_object($userData)) {
             $userData = $userData->toArray();
         }
@@ -142,10 +146,10 @@ class AuthController extends Controller
         return response()->json([
             'message' => 'Client logged in successfully.',
             'user' => $userData,
-            'token' => $token,  
+            'token' => $token,
         ], 200);
     }
-    
+
 
     public function logout(Request $request)
     {
@@ -180,7 +184,8 @@ class AuthController extends Controller
         ], 200);
     }
 
-    public function updateprofile(request $request){
+    public function updateprofile(request $request)
+    {
 
         if (!$request->has('client_id')) {
             return response()->json([
@@ -204,9 +209,9 @@ class AuthController extends Controller
             'shop_logo' => 'nullable|image',
         ]);
 
-            if ($validator->fails()) {
-                return response()->json(['error' => $validator->messages()], 422);
-            }
+        if ($validator->fails()) {
+            return response()->json(['error' => $validator->messages()], 422);
+        }
 
         if ($request->has('name')) {
             $user->name = $request->name;
@@ -235,7 +240,7 @@ class AuthController extends Controller
 
         $user->save();
         $userData = $user->toArray();
-$userData['profile_image'] = url($user->profile_image);  // full URL bana do
+        $userData['profile_image'] = url($user->profile_image);  // full URL bana do
 
         return response()->json([
             // 'status' => true,
@@ -243,56 +248,56 @@ $userData['profile_image'] = url($user->profile_image);  // full URL bana do
             'user' => $userData
         ]);
     }
-    
-     public function forget_password(request $request)
+
+    public function forget_password(request $request)
     {
-    
-         $validator = Validator::make($request->all(), [
-        'email' => 'required|email'
-    ]);
 
-    if ($validator->fails()) {
-        return response()->json([
-            'status' => false,
-            'message' => $validator->errors()->first()
-        ], 400);
-    }
-
-    $email = $request->email;
-    $user = User::where('email', $email)->first();
-
-    if (!$user) {
-        return response()->json([
-            'status' => false,
-            'message' => 'Email does not exist'
-        ], 404);
-    }
-
-    $otp = rand(100000, 999999);
-
-    try {
-        Mail::to($email)->send(new OtpMail($otp));
-
-        DB::table('verify_otps')->updateOrInsert(
-            ['email' => $email],
-            [
-                'otp' => $otp,
-                'expires_at' => Carbon::now()->addMinutes(5),
-                'updated_at' => now(),
-                'created_at' => now(),
-            ]
-        );
-
-        return response()->json([
-            'status' => true,
-            'message' => 'OTP sent successfully to ' . $email
+        $validator = Validator::make($request->all(), [
+            'email' => 'required|email'
         ]);
-    } catch (\Exception $e) {
-        return response()->json([
-            'status' => false,
-            'message' => 'Failed to send OTP. Mail error: ' . $e->getMessage()
-        ], 500);
-    }
+
+        if ($validator->fails()) {
+            return response()->json([
+                'status' => false,
+                'message' => $validator->errors()->first()
+            ], 400);
+        }
+
+        $email = $request->email;
+        $user = User::where('email', $email)->first();
+
+        if (!$user) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Email does not exist'
+            ], 404);
+        }
+
+        $otp = rand(100000, 999999);
+
+        try {
+            Mail::to($email)->send(new OtpMail($otp));
+
+            DB::table('verify_otps')->updateOrInsert(
+                ['email' => $email],
+                [
+                    'otp' => $otp,
+                    'expires_at' => Carbon::now()->addMinutes(5),
+                    'updated_at' => now(),
+                    'created_at' => now(),
+                ]
+            );
+
+            return response()->json([
+                'status' => true,
+                'message' => 'OTP sent successfully to ' . $email
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Failed to send OTP. Mail error: ' . $e->getMessage()
+            ], 500);
+        }
     }
 
     public function verifyOtp(Request $request)
@@ -328,7 +333,7 @@ $userData['profile_image'] = url($user->profile_image);  // full URL bana do
         ]);
     }
 
-     public function updatePassword(Request $request)
+    public function updatePassword(Request $request)
     {
         $validator = Validator::make($request->all(), [
             'email' => 'required|email',
